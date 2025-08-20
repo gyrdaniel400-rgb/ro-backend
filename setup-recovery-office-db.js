@@ -5,12 +5,22 @@ async function smartDatabaseSetup() {
   console.log('🧠 Smart Recovery Office Database Setup...');
   console.log('=========================================');
   
-  const uri = "mongodb+srv://newdev28:OijCo648dGk1AD6P@cluster0.jk9gqg.mongodb.net/recovery-office?retryWrites=true&w=majority&appName=Cluster0";
+  const uri = process.env.MONGODB_URI;
+  if (!uri) {
+    console.error('❌ MONGODB_URI environment variable not found');
+    return;
+  }
+  
+  console.log(`🔌 Attempting to connect to: ${uri.split('@')[1].split('/')[0]}`);
   const client = new MongoClient(uri);
   
   try {
     await client.connect();
-    const db = client.db('recovery-office');
+    console.log('✅ Successfully connected to MongoDB Atlas');
+    
+    const dbName = process.env.DATABASE_NAME || 'recovery-office';
+    const db = client.db(dbName);
+    console.log(`📊 Using database: ${dbName}`);
     
     // 1. Check existing services
     console.log('\n📋 Checking existing services...');
@@ -34,9 +44,7 @@ async function smartDatabaseSetup() {
         category: "recovery",
         isActive: true,
         slug: "cryptocurrency-recovery",
-        tags: ["cryptocurrency", "bitcoin", "ethereum", "recovery"],
-        createdAt: new Date(),
-        updatedAt: new Date()
+        tags: ["cryptocurrency", "bitcoin", "ethereum", "recovery"]
       },
       {
         name: "Investment Fraud Recovery",
@@ -47,9 +55,7 @@ async function smartDatabaseSetup() {
         category: "recovery",
         isActive: true,
         slug: "investment-fraud-recovery",
-        tags: ["investment", "fraud", "recovery"],
-        createdAt: new Date(),
-        updatedAt: new Date()
+        tags: ["investment", "fraud", "recovery"]
       },
       {
         name: "Financial Scam Recovery",
@@ -60,9 +66,7 @@ async function smartDatabaseSetup() {
         category: "recovery",
         isActive: true,
         slug: "financial-scam-recovery",
-        tags: ["scam", "fraud", "recovery"],
-        createdAt: new Date(),
-        updatedAt: new Date()
+        tags: ["scam", "fraud", "recovery"]
       },
       {
         name: "Regulatory Complaint Assistance",
@@ -73,9 +77,7 @@ async function smartDatabaseSetup() {
         category: "compliance",
         isActive: true,
         slug: "regulatory-complaint-assistance",
-        tags: ["regulatory", "complaint", "compliance"],
-        createdAt: new Date(),
-        updatedAt: new Date()
+        tags: ["regulatory", "complaint", "compliance"]
       }
     ];
     
@@ -86,28 +88,44 @@ async function smartDatabaseSetup() {
     
     for (const service of requiredServices) {
       try {
-        const result = await db.collection('services').updateOne(
-          { slug: service.slug }, // Find by slug
-          { 
-            $set: {
-              ...service,
-              updatedAt: new Date()
-            },
-            $setOnInsert: {
-              createdAt: new Date()
-            }
-          },
-          { upsert: true } // Insert if doesn't exist, update if exists
-        );
+        // Check if service exists
+        const existingService = await db.collection('services').findOne({ slug: service.slug });
         
-        if (result.upsertedCount > 0) {
+        if (existingService) {
+          // Update existing service (don't touch timestamps)
+          const result = await db.collection('services').updateOne(
+            { slug: service.slug },
+            { 
+              $set: {
+                name: service.name,
+                description: service.description,
+                duration: service.duration,
+                price: service.price,
+                icon: service.icon,
+                category: service.category,
+                isActive: service.isActive,
+                tags: service.tags,
+                updatedAt: new Date()
+              }
+            }
+          );
+          
+          if (result.modifiedCount > 0) {
+            console.log(`  🔄 Updated: ${service.name}`);
+            updatedCount++;
+          } else {
+            console.log(`  ℹ️ No change: ${service.name}`);
+          }
+        } else {
+          // Insert new service with timestamps
+          const result = await db.collection('services').insertOne({
+            ...service,
+            createdAt: new Date(),
+            updatedAt: new Date()
+          });
+          
           console.log(`  ✅ Inserted: ${service.name}`);
           insertedCount++;
-        } else if (result.modifiedCount > 0) {
-          console.log(`  🔄 Updated: ${service.name}`);
-          updatedCount++;
-        } else {
-          console.log(`  ℹ️ No change: ${service.name}`);
         }
       } catch (error) {
         console.error(`  ❌ Error with ${service.name}:`, error.message);
@@ -184,6 +202,14 @@ async function smartDatabaseSetup() {
   } finally {
     await client.close();
   }
+  
+  return true;
 }
 
-smartDatabaseSetup();
+// Direct execution 
+if (require.main === module) {
+  smartDatabaseSetup().catch(console.error);
+}
+
+// Export for use in other scripts
+module.exports = { smartDatabaseSetup };

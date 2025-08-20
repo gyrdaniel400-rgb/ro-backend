@@ -5,12 +5,22 @@ async function checkDatabaseStatus() {
   console.log('🔍 Recovery Office Database Status Check');
   console.log('======================================');
   
-  const uri = "mongodb+srv://newdev28:OijCo648dGk1AD6P@cluster0.jk9gqg.mongodb.net/recovery-office?retryWrites=true&w=majority&appName=Cluster0";
+  const uri = process.env.MONGODB_URI;
+  if (!uri) {
+    console.error('❌ MONGODB_URI environment variable not found');
+    return;
+  }
+  
+  console.log(`🔌 Attempting to connect to: ${uri.split('@')[1].split('/')[0]}`);
   const client = new MongoClient(uri);
   
   try {
     await client.connect();
-    const db = client.db('recovery-office');
+    console.log('✅ Successfully connected to MongoDB Atlas');
+    
+    const dbName = process.env.DATABASE_NAME || 'recovery-office';
+    const db = client.db(dbName);
+    console.log(`📊 Using database: ${dbName}`);
     
     // Check all collections
     const collections = await db.listCollections().toArray();
@@ -29,27 +39,15 @@ async function checkDatabaseStatus() {
       }
     }
     
-    // Detailed services check
-    console.log('\n🛠️ Services Analysis:');
-    const services = await db.collection('services').find({}).toArray();
-    
-    if (services.length > 0) {
-      console.log('Services with ObjectId validation:');
-      services.forEach((service, index) => {
-        const isValidObjectId = service._id.toString().length === 24;
-        console.log(`  ${index + 1}. ${service.name}`);
-        console.log(`     ObjectId: ${service._id} (${isValidObjectId ? 'Valid' : 'Invalid'})`);
-        console.log(`     Slug: ${service.slug}`);
-        console.log(`     Price: £${service.price}`);
-      });
-    } else {
-      console.log('  No services found');
-    }
+    // Test with a ping command
+    await db.command({ ping: 1 });
+    console.log('\n✅ Ping command successful - database is responsive');
     
     console.log('\n✅ Database status check complete');
     
   } catch (error) {
     console.error('❌ Status check failed:', error.message);
+    console.error('Full error:', error);
   } finally {
     await client.close();
   }
